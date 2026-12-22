@@ -30,7 +30,7 @@ public class MainActivity extends Activity {
     static final int BG = 0xFF07070F, CYAN = 0xFF00F0FF, PINK = 0xFFFF2BD6;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private RingView ring;
-    private Button play, beatsButton;
+    private Button play, beatsButton, modeButton;
     private SeekBar tempo;
     private TextView volumeLabel;
     private long lastTap;
@@ -87,6 +87,15 @@ public class MainActivity extends Activity {
             refresh();
         });
         body.addView(beatsButton, new LinearLayout.LayoutParams(-1, dp(48)));
+
+        modeButton = button("", PINK, v -> {
+            Engine.setMode(this, (Engine.mode + 1) % 3);
+            Engine.save(this);
+            refresh();
+        });
+        LinearLayout.LayoutParams modeParams = new LinearLayout.LayoutParams(-1, dp(48));
+        modeParams.topMargin = dp(8);
+        body.addView(modeButton, modeParams);
 
         volumeLabel = label("", PINK, 14);
         volumeLabel.setPadding(0, dp(18), 0, 0);
@@ -178,6 +187,7 @@ public class MainActivity extends Activity {
         wasRunning = Engine.isRunning();
         play.setText(wasRunning ? "■  STOP" : "▶  START");
         beatsButton.setText("拍子　" + Engine.beats + " 拍");
+        modeButton.setText("音の出し方：" + new String[]{"システム音", "アラーム音", "メディア音"}[Engine.mode]);
         volumeLabel.setText("メトロノーム音量　" + Engine.volume + "%");
         if (tempo.getProgress() != Engine.bpm - 30) tempo.setProgress(Engine.bpm - 30);
         ring.invalidate();

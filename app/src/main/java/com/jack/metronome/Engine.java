@@ -7,13 +7,15 @@ import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioTrack;
 
-/** Generates clicks on the ALARM stream, so media (YouTube) volume stays independent. */
+/** Generates clicks; the output type is selectable because devices mix them differently. */
 final class Engine {
     private static final int RATE = 44100;
     static volatile int bpm = 120;
     static volatile int beats = 4;
     static volatile int volume = 80; // 0..100
     private static volatile float gain = 1f;
+    /** 0 = system sound, 1 = alarm, 2 = media */
+    static volatile int mode = 0;
     private static volatile boolean running;
     private static volatile int currentBeat = -1;
     private static volatile long beatCount;
@@ -32,21 +34,36 @@ final class Engine {
         bpm = p.getInt("bpm", 120);
         beats = p.getInt("beats", 4);
         volume = p.getInt("volume", 80);
+        mode = p.getInt("mode", 0);
     }
 
     static void save(Context c) {
-        prefs(c).edit().putInt("bpm", bpm).putInt("beats", beats).putInt("volume", volume).apply();
+        prefs(c).edit().putInt("bpm", bpm).putInt("beats", beats).putInt("volume", volume).putInt("mode", mode).apply();
     }
 
-    /** Sets the alarm stream while playing. The user's own level is restored on stop. */
+    private static int stream() {
+        return mode == 1 ? AudioManager.STREAM_ALARM : AudioManager.STREAM_SYSTEM;
+    }
+
+    private static int usage() {
+        if (mode == 1) return AudioAttributes.USAGE_ALARM;
+        if (mode == 2) return AudioAttributes.USAGE_MEDIA;
+        return AudioAttributes.USAGE_ASSISTANCE_SONIFICATION;
+    }
+
+    /** Sets the chosen stream while playing. The user's own level is restored on stop. */
     static void applyVolume(Context c) {
         if (!running) return;
+        if (mode == 2) { // shares the media volume with YouTube: only scale our own sound
+            gain = volume / 100f;
+            return;
+        }
         AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
-        float wanted = volume / 100f * am.getStreamMaxVolume(AudioManager.STREAM_ALARM);
+        float wanted = volume / 100f * am.getStreamMaxVolume(stream());
         int index = (int) Math.ceil(wanted);
         gain = index == 0 ? 0f : wanted / index;
         try {
-            am.setStreamVolume(AudioManager.STREAM_ALARM, index, 0);
+            am.setStreamVolume(stream(), index, 0);
         } catch (SecurityException | IllegalArgumentException e) {
             gain = volume / 100f;
         }
@@ -57,16 +74,17 @@ final class Engine {
         if (old < 0) return;
         AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         try {
-            am.setStreamVolume(AudioManager.STREAM_ALARM, old, 0);
+            am.setStreamVolume(prefs(c).getInt("oldStream", AudioManager.STREAM_ALARM), old, 0);
         } catch (SecurityException | IllegalArgumentException ignored) { }
-        prefs(c).edit().remove("oldAlarm").apply();
+        prefs(c).edit().remove("oldAlarm").remove("oldStream").apply();
     }
 
     static synchronized void start(Context c) {
         if (running) return;
         AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
-        if (!prefs(c).contains("oldAlarm")) {
-            prefs(c).edit().putInt("oldAlarm", am.getStreamVolume(AudioManager.STREAM_ALARM)).commit();
+        if (mode != 2 && !prefs(c).contains("oldAlarm")) {
+            prefs(c).edit().putInt("oldAlarm", am.getStreamVolume(stream()))
+                    .putInt("oldStream", stream()).commit();
         }
         running = true;
         applyVolume(c);
@@ -82,6 +100,14 @@ final class Engine {
         }
         currentBeat = -1;
         restoreVolume(c);
+    }
+
+    /** Switches the output type, restarting playback if needed. */
+    static synchronized void setMode(Context c, int newMode) {
+        boolean wasRunning = running;
+        if (wasRunning) stop(c);
+        mode = newMode;
+        if (wasRunning) start(c);
     }
 
     private static short[] click(double freq) {
@@ -102,7 +128,7 @@ final class Engine {
         int min = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
         AudioTrack track = new AudioTrack.Builder()
                 .setAudioAttributes(new AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setUsage(usage())
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                         .build())
                 .setAudioFormat(new AudioFormat.Builder()
