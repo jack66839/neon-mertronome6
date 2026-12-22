@@ -1,7 +1,7 @@
 name: Build APK
 on: [push, workflow_dispatch]
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -29,3 +29,12 @@ jobs:
         with:
           name: NeonMetronome-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish APK to Releases
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk NeonMetronome.apk
+          gh release view apk-latest >/dev/null 2>&1 || \
+            gh release create apk-latest --title "Neon Metronome APK" --notes "最新のAPK" --target "$GITHUB_SHA"
+          gh release upload apk-latest NeonMetronome.apk --clobber
