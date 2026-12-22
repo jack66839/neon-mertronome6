@@ -2,6 +2,7 @@ package com.jack.metronome;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
@@ -11,9 +12,14 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.text.InputFilter;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
+import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
@@ -61,6 +67,11 @@ public class MainActivity extends Activity {
 
         ring = new RingView(this);
         body.addView(ring, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        ring.setOnClickListener(v -> inputBpm());
+        LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(-1, dp(48));
+        inputParams.setMargins(dp(4), 0, dp(4), dp(8));
+        body.addView(button("BPMを入力", CYAN, v -> inputBpm()), inputParams);
 
         LinearLayout row = new LinearLayout(this);
         row.addView(button("−1", CYAN, v -> setBpm(Engine.bpm - 1)), cell());
@@ -122,6 +133,38 @@ public class MainActivity extends Activity {
     private void setBpm(int value) {
         Engine.bpm = Math.max(30, Math.min(300, value));
         refresh();
+    }
+
+    private void inputBpm() {
+        EditText field = new EditText(this);
+        field.setInputType(InputType.TYPE_CLASS_NUMBER);
+        field.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(3)});
+        field.setGravity(Gravity.CENTER);
+        field.setTextSize(36);
+        field.setTextColor(CYAN);
+        field.setHint(String.valueOf(Engine.bpm));
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("BPMを入力（30〜300）")
+                .setView(field)
+                .setPositiveButton("OK", (d, w) -> applyInput(field))
+                .setNegativeButton("キャンセル", null)
+                .create();
+        field.setOnEditorActionListener((v, action, event) -> {
+            if (action != EditorInfo.IME_ACTION_DONE) return false;
+            applyInput(field);
+            dialog.dismiss();
+            return true;
+        });
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        dialog.show();
+        field.requestFocus();
+    }
+
+    private void applyInput(EditText field) {
+        String text = field.getText().toString();
+        if (!text.isEmpty()) setBpm(Integer.parseInt(text)); // digits only, max 3
     }
 
     private void tap() {
