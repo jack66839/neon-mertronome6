@@ -13,8 +13,17 @@ jobs:
         with: { gradle-version: '8.9' }
       - uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: debug-keystore-v1
+          path: signing/debug.keystore
+          key: debug-keystore-v2
+      - name: Create signing key on first run
+        run: |
+          if [ ! -f signing/debug.keystore ]; then
+            mkdir -p signing
+            keytool -genkeypair -keystore signing/debug.keystore -storetype PKCS12 \
+              -storepass android -keypass android -alias androiddebugkey \
+              -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Debug"
+          fi
+          keytool -list -keystore signing/debug.keystore -storepass android
       - run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with:
