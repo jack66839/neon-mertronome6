@@ -35,11 +35,12 @@ public class MainActivity extends Activity {
     private TextView volumeLabel;
     private long lastTap;
     private boolean wasRunning;
+    private int shownBpm;
 
     // Keeps the screen in step when playback is stopped from the notification.
     private final Runnable watch = new Runnable() {
         @Override public void run() {
-            if (wasRunning != Engine.isRunning()) refresh();
+            if (wasRunning != Engine.isRunning() || shownBpm != Engine.bpm) refresh();
             handler.postDelayed(this, 200);
         }
     };
@@ -131,11 +132,11 @@ public class MainActivity extends Activity {
 
     private void toggle() {
         Intent i = new Intent(this, MetronomeService.class);
+        Engine.save(this);
         if (Engine.isRunning()) {
-            stopService(i);
+            startService(i.setAction(MetronomeService.TOGGLE));
         } else {
-            Engine.save(this);
-            startForegroundService(i);
+            startForegroundService(i.setAction(MetronomeService.PLAY));
         }
     }
 
@@ -185,6 +186,8 @@ public class MainActivity extends Activity {
 
     private void refresh() {
         wasRunning = Engine.isRunning();
+        shownBpm = Engine.bpm;
+        MetronomeService.sync();
         play.setText(wasRunning ? "■  STOP" : "▶  START");
         beatsButton.setText("拍子　" + Engine.beats + " 拍");
         modeButton.setText("音の出し方：" + new String[]{"システム音", "アラーム音", "メディア音"}[Engine.mode]);
